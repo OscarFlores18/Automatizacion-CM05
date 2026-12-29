@@ -1,0 +1,14 @@
+fastapi==0.165.0
+# FastAPI 0.165.0 falla con opentelemetry-api 1.46.0 (cambió get_logger)
+opentelemetry-api==1.45.2
+uvicorn==0.54.0
+pydantic==2.14.3
+# Texto de los PDF: se comprueba que cada uno sea del cliente y del mes
+pypdfium2==5.15.2
+# Las claves van al Administrador de credenciales de Windows
+keyring==25.7.0
+# El bot maneja el Chrome instalado en la PC
+playwright==1.65.3
+# Pruebas
+pytest==9.2.0
+httpx==0.28.1
