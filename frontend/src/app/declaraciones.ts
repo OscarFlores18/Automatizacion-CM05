@@ -1,8 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { buscar } from './clientes';
+import { ElegirMeses, Eleccion } from './elegir-meses';
 import { Api } from './core/api';
-import { CuitPipe, FechaPipe, MesCortoPipe, PeriodoPipe, esteMes, nombreEjercicio, sumarMeses, ultimoEjercicio } from './core/formato';
+import { CuitPipe, FechaPipe, MesCortoPipe, PeriodoPipe, esteMes, sumarMeses, ultimoEjercicio } from './core/formato';
 import { Cliente, Declaracion, Descarga } from './core/modelos';
 import { Avisos, CampoCuenta, guardarComo } from './core/ui';
 import { Visor } from './visor';
@@ -13,7 +14,7 @@ const RECORDAR = 'cm05-cliente';
 /** Un cliente, un ejercicio de doce meses y la declaración de IVA de cada mes: bajarlas y mirarlas. */
 @Component({
   selector: 'app-declaraciones',
-  imports: [CampoCuenta, CuitPipe, FechaPipe, MesCortoPipe, PeriodoPipe, RouterLink, Visor],
+  imports: [CampoCuenta, CuitPipe, ElegirMeses, FechaPipe, MesCortoPipe, PeriodoPipe, RouterLink, Visor],
   template: `
     <div class="cm-grilla">
       <section class="mf-panel" aria-labelledby="t-cliente">
@@ -46,7 +47,7 @@ const RECORDAR = 'cm05-cliente';
       <div class="lq-columna">
         <section class="mf-panel" aria-labelledby="t-ejercicio">
           <div class="mf-panel-titulo">
-            <h2 id="t-ejercicio"><span class="mf-paso-num" aria-hidden="true">2</span>Ejercicio</h2>
+            <h2 id="t-ejercicio"><span class="mf-paso-num" aria-hidden="true">2</span>Meses a la vista</h2>
             <span class="mf-sub">{{ desde() | periodo }} a {{ hasta() | periodo }}, 12 meses</span>
           </div>
           <div class="cm-ejercicio">
@@ -75,7 +76,7 @@ const RECORDAR = 'cm05-cliente';
                 @if (descarga()?.activa) {
                   <button type="button" class="mf-btn mf-btn-rojo mf-btn-chico" [disabled]="frenando()" (click)="frenar()">{{ frenando() ? 'Frenando…' : 'Frenar' }}</button>
                 } @else {
-                  <button type="button" class="mf-btn mf-btn-chico" [disabled]="!c.clave.cargada || empezando()" [title]="c.clave.cargada ? '' : 'Falta la credencial de ARCA'" (click)="bajar()">{{ bajadas() ? 'Buscar las que faltan' : 'Bajar de ARCA' }}</button>
+                  <button type="button" class="mf-btn mf-btn-chico" [disabled]="!c.clave.cargada || empezando()" [title]="c.clave.cargada ? '' : 'Falta la credencial de ARCA'" (click)="eligiendo.set(true)">Bajar de ARCA</button>
                 }
               </div>
             </div>
@@ -118,7 +119,7 @@ const RECORDAR = 'cm05-cliente';
                   @if (m.estado === 'bajada') {
                     <div class="cm-mes-botones">
                       <button type="button" class="mf-btn mf-btn-suave mf-btn-mini" [attr.aria-label]="'Ver ' + (m.periodo | periodo)" (click)="viendo.set(m.periodo)">Ver</button>
-                      <button type="button" class="mf-btn-link" [disabled]="!!descarga()?.activa || !c.clave.cargada" [attr.aria-label]="'Bajar de nuevo ' + (m.periodo | periodo)" (click)="bajar([m.periodo])">Bajar de nuevo</button>
+                      <button type="button" class="mf-btn-link" [disabled]="!!descarga()?.activa || !c.clave.cargada" [attr.aria-label]="'Bajar de nuevo ' + (m.periodo | periodo)" (click)="bajar({ desde: desde(), meses: [m.periodo] }, true)">Bajar de nuevo</button>
                     </div>
                   }
                 </li>
@@ -136,6 +137,9 @@ const RECORDAR = 'cm05-cliente';
       </div>
     </div>
 
+    @if (eligiendo()) {
+      <app-elegir-meses [cliente]="elegidos()[0].nombre" (bajar)="bajar($event)" (cerrar)="eligiendo.set(false)" />
+    }
     @if (viendo(); as p) {
       <app-visor [cliente]="elegidos()[0]" [meses]="conPdf()" [periodo]="p" (ir)="viendo.set($event)" (cerrar)="viendo.set('')" />
     }
@@ -156,11 +160,9 @@ export class PantallaDeclaraciones {
   protected readonly mesActual = esteMes();
   protected readonly desde = signal(ultimoEjercicio(1));
   protected readonly hasta = computed(() => sumarMeses(this.desde(), 11));
-  /** Los dos últimos ejercicios cerrados y el que está en curso, según cómo cierra el cliente. */
-  protected readonly opciones = computed(() => {
-    const ultimo = ultimoEjercicio(this.elegidos()[0]?.mes_inicio ?? 1);
-    return [sumarMeses(ultimo, -12), ultimo, sumarMeses(ultimo, 12)];
-  });
+  /** El último ejercicio cerrado de enero a diciembre y el de julio a junio. */
+  protected readonly opciones = signal([ultimoEjercicio(1), ultimoEjercicio(7)]);
+  protected readonly eligiendo = signal(false);
 
   protected readonly meses = signal<Declaracion[]>([]);
   protected readonly conPdf = computed(() => this.meses().filter((m) => m.estado === 'bajada'));
@@ -189,7 +191,9 @@ export class PantallaDeclaraciones {
       const id = this.clienteId(), desde = this.desde();
       untracked(() => {
         this.meses.set([]);
-        if (id) void this.traer(id, desde);
+        if (!id) return;
+        localStorage.setItem(`${RECORDAR}-${id}`, desde);
+        void this.traer(id, desde);
       });
     });
     void this.empezar();
@@ -218,7 +222,7 @@ export class PantallaDeclaraciones {
     if (c.id === this.clienteId()) return;
     localStorage.setItem(RECORDAR, c.id);
     this.cambiandoClave.set(false);
-    this.desde.set(ultimoEjercicio(c.mes_inicio));
+    this.desde.set(localStorage.getItem(`${RECORDAR}-${c.id}`) ?? ultimoEjercicio(1));
     this.clienteId.set(c.id);
   }
 
@@ -254,11 +258,13 @@ export class PantallaDeclaraciones {
     return { bajada: m.copia ? 'Copia de pantalla' : m.avisos?.length ? 'Para revisar' : 'Bajada', no_presentada: 'No figura presentada', sin_bajar: 'Sin bajar', futuro: 'Todavía no terminó' }[m.estado];
   }
 
-  protected async bajar(solo?: string[]): Promise<void> {
+  protected async bajar(que: Eleccion, deNuevo = false): Promise<void> {
     const id = this.clienteId();
+    this.eligiendo.set(false);
     this.empezando.set(true);
     try {
-      this.descarga.set(await this.api.bajar(id, this.desde(), this.visible(), solo));
+      this.descarga.set(await this.api.bajar(id, que.desde, this.visible(), que.meses, deNuevo));
+      this.desde.set(que.desde);
       this.mirar();
     } catch (e) {
       this.avisos.error(e);

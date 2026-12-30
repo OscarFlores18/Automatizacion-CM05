@@ -10,7 +10,7 @@ import { Avisos, guardarComo } from './core/ui';
   selector: 'app-visor',
   imports: [FechaPipe, MesCortoPipe, PeriodoPipe],
   template: `
-    <dialog #dialogo class="mf-dialogo vs" aria-labelledby="t-visor" (cancel)="cerrar.emit()" (click)="$event.target === dialogo && cerrar.emit()">
+    <dialog #dialogo class="mf-dialogo vs" aria-labelledby="t-visor" (cancel)="cerrar.emit()" (click)="$event.target === dialogo ? cerrar.emit() : null">
       <div class="vs-caja cm-visor">
         <header class="vs-cab">
           <div>

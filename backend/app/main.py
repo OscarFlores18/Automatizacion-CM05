@@ -62,8 +62,6 @@ def limpiar_cuit(texto: str) -> str:
 class Cliente(BaseModel):
     nombre: Annotated[str, Field(max_length=120)]
     cuit: str
-    # El mes en que arranca el ejercicio: 1 si es de enero a diciembre, 7 si es de julio a junio.
-    mes_inicio: Annotated[int, Field(ge=1, le=12)] = 1
 
     @field_validator("nombre")
     @classmethod
@@ -90,7 +88,8 @@ class Clave(BaseModel):
 
 class Bajar(BaseModel):
     desde: str
-    solo: list[str] | None = None
+    solo: Annotated[list[str], Field(min_length=1)]
+    de_nuevo: bool = False
     visible: bool = False
 
 
@@ -161,7 +160,7 @@ def bajar_zip(id_: str, desde: str):
 
 @app.post("/api/clientes/{id_}/bajar")
 def bajar(id_: str, datos: Bajar):
-    descargas.iniciar(id_, datos.desde, datos.solo, datos.visible)
+    descargas.iniciar(id_, datos.desde, datos.solo, datos.visible, datos.de_nuevo)
     return descargas.estado()
 
 

@@ -1,8 +1,6 @@
 export interface DatosCliente {
   nombre: string;
   cuit: string;
-  /** El mes en que arranca el ejercicio: 1 es de enero a diciembre; 7, de julio a junio. */
-  mes_inicio: number;
 }
 
 export interface Cliente extends DatosCliente {

@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10b981"/><stop offset="1" stop-color="#064e3b"/></linearGradient></defs><rect width="1024" height="1024" rx="220" fill="url(#f)"/><rect x="232" y="132" width="560" height="760" rx="84" fill="#ffffff"/><rect x="306" y="206" width="412" height="246" rx="40" fill="#064e3b"/><rect x="306" y="516" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="450" y="516" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="594" y="516" width="124" height="84" rx="26" fill="#f59e0b"/><rect x="306" y="624" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="450" y="624" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="594" y="624" width="124" height="84" rx="26" fill="#f59e0b"/><rect x="306" y="732" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="450" y="732" width="124" height="84" rx="26" fill="#a7d7c5"/><rect x="594" y="732" width="124" height="84" rx="26" fill="#f59e0b"/><path d="M572 262L452 396" stroke="#fff" stroke-width="40"/><circle cx="444" cy="280" r="27" fill="none" stroke="#fff" stroke-width="26"/><circle cx="580" cy="378" r="27" fill="none" stroke="#fff" stroke-width="26"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#1b2f57"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#f)"/>
+  <path d="M18 9h19l12 12v29a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5V14a5 5 0 0 1 5-5z" fill="#fff"/>
+  <path d="M37 9l12 12H40a3 3 0 0 1-3-3z" fill="#a9c4f7"/>
+  <text x="19" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#1b2f57">IVA</text>
+  <path d="M20 38h14M20 45h9" stroke="#a9c4f7" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="46" cy="46" r="14" fill="#06b6d4" stroke="#1f3a78" stroke-width="3"/>
+  <path d="M46 38.500v13M40.500 46.500l5.500 5.500 5.500-5.500" fill="none" stroke="#fff" stroke-width="3.800" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

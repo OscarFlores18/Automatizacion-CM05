@@ -1,10 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Api } from './core/api';
-import { CuitPipe, nombreEjercicio, simple } from './core/formato';
+import { CuitPipe, simple } from './core/formato';
 import { Cliente, DatosCliente } from './core/modelos';
 import { Avisos, CampoCuenta } from './core/ui';
 
-const NUEVO: DatosCliente = { nombre: '', cuit: '', mes_inicio: 1 };
+const NUEVO: DatosCliente = { nombre: '', cuit: '' };
 
 /** Las dos letras del redondel: «EMPRESA INVENTADA» es EI. */
 const iniciales = (nombre: string) => nombre.split(/\s+/).filter((p) => p.length > 1).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -55,10 +55,6 @@ const tono = (nombre: string) => [...nombre].reduce((s, l) => s + l.charCodeAt(0
               <input class="mf-input" type="text" maxlength="120" [value]="datos().nombre" (input)="cambiar({ nombre: $any($event.target).value })" /></label>
             <label class="mf-campo"><span>CUIT</span>
               <input class="mf-input" type="text" inputmode="numeric" placeholder="30-12345678-9" [value]="datos().cuit | cuit" (input)="cambiar({ cuit: $any($event.target).value.replace(noDigitos, '') })" /></label>
-            <label class="mf-campo"><span>Ejercicio de 12 meses</span>
-              <select #mes class="mf-select" (change)="cambiar({ mes_inicio: +mes.value })">
-                @for (m of meses; track m) { <option [value]="m" [selected]="m === datos().mes_inicio">De {{ nombreEjercicio(m) }}</option> }
-              </select></label>
           </div>
           <div class="lq-pie-form">
             <span class="flex-1"></span>
@@ -83,8 +79,6 @@ export class PantallaClientes {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
   protected readonly noDigitos = /\D/g;
-  protected readonly meses = [1, 7, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
-  protected readonly nombreEjercicio = nombreEjercicio;
   protected readonly iniciales = iniciales;
   protected readonly tono = tono;
   protected readonly clientes = signal<Cliente[]>([]);
@@ -111,7 +105,7 @@ export class PantallaClientes {
   }
 
   private abrir(c: Cliente | null): void {
-    const datos = c ? { nombre: c.nombre, cuit: c.cuit, mes_inicio: c.mes_inicio } : NUEVO;
+    const datos = c ? { nombre: c.nombre, cuit: c.cuit } : NUEVO;
     this.elegidoId.set(c?.id ?? null);
     this.datos.set(datos);
     this.original.set(datos);

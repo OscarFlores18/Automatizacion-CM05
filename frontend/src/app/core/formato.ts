@@ -52,11 +52,5 @@ export function ultimoEjercicio(mesInicio: number): string {
   return sumarMeses(enCurso, -12);
 }
 
-/** 7 → «julio a junio». */
-export function nombreEjercicio(mesInicio: number): string {
-  const mes = (n: number) => new Date(2000, n - 1, 1).toLocaleDateString('es-AR', { month: 'long' });
-  return `${mes(mesInicio)} a ${mes(mesInicio === 1 ? 12 : mesInicio - 1)}`;
-}
-
 /** Sin acentos ni mayúsculas, para buscar. */
 export const simple = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();

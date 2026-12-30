@@ -17,11 +17,11 @@ FILA = {"presentada": "2025-08-18", "formulario": "2051", "presentaciones": 1, "
 
 @pytest.fixture
 def cliente():
-    return api.post("/api/clientes", json={"nombre": " Prueba  SRL ", "cuit": "30-71234567-1", "mes_inicio": 7}).json()
+    return api.post("/api/clientes", json={"nombre": " Prueba  SRL ", "cuit": "30-71234567-1"}).json()
 
 
 def bajar(id_, **datos):
-    r = api.post(f"/api/clientes/{id_}/bajar", json={"desde": "2025-07", **datos})
+    r = api.post(f"/api/clientes/{id_}/bajar", json={"desde": "2025-07", "solo": ejercicio("2025-07"), **datos})
     for _ in range(100):
         if not descargas.estado()["activa"]:
             break
@@ -85,6 +85,9 @@ def test_descarga_vista_y_zip(cliente, monkeypatch):
     assert dict(vistas)["2025-07"] is True
     vistas.clear()
     bajar(id_, solo=["2025-07"])
+    assert vistas == [("2025-07", True)]
+    vistas.clear()
+    bajar(id_, solo=["2025-07"], de_nuevo=True)
     assert vistas == [("2025-07", False)]
 
 
@@ -120,5 +123,7 @@ def test_solo_atiende_a_esta_pc():
 
 
 def test_datos_mal_escritos(cliente):
+    con_clave(cliente["id"])
+    assert bajar(cliente["id"], solo=[]).status_code == 400
     assert api.get(f"/api/clientes/{cliente['id']}/declaraciones?desde=2025-13").status_code == 400
     assert api.post("/api/clientes", json={"nombre": "", "cuit": CUIT}).json()["detail"] == "Falta el nombre del cliente."

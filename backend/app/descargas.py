@@ -45,11 +45,11 @@ def _marcar(periodo: str, situacion: str) -> None:
         _estado["meses"][periodo] = situacion
 
 
-def iniciar(cliente_id: str, desde: str, solo: list[str] | None = None, visible: bool = False) -> None:
-    """Con `solo`, vuelve a bajar esos meses aunque ya estén."""
+def iniciar(cliente_id: str, desde: str, solo: list[str], visible: bool = False, de_nuevo: bool = False) -> None:
+    """Baja solo los meses elegidos. Con `de_nuevo`, aunque ya estén."""
     global _captura
     cliente = almacen.cliente(cliente_id)
-    meses = [m for m in ejercicio(desde) if termino(m) and (not solo or m in solo)]
+    meses = [m for m in ejercicio(desde) if termino(m) and m in solo]
     if not meses:
         raise ValueError("Ninguno de esos meses terminó todavía: no puede haber declaraciones.")
     cuenta = credenciales.leer(cliente_id)
@@ -61,7 +61,7 @@ def iniciar(cliente_id: str, desde: str, solo: list[str] | None = None, visible:
         _cancelar.clear()
         _captura = None
         _estado.update(_NADA, activa=True, cliente_id=cliente_id, desde=desde, meses={m: "pendiente" for m in meses}, registro=[], problemas=[])
-    threading.Thread(target=_correr, args=(cliente, meses, cuenta, bool(solo), visible), daemon=True).start()
+    threading.Thread(target=_correr, args=(cliente, meses, cuenta, de_nuevo, visible), daemon=True).start()
 
 
 def _correr(cliente: dict, meses: list[str], cuenta: tuple[str, str], de_nuevo: bool, visible: bool) -> None:

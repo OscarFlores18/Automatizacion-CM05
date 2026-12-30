@@ -1251,7 +1251,7 @@ app-dos-hojas {
 }
 
 /* --- Propio de CM05 (cm-*) --------------------------------------------------- */
-.cl-datos { grid-template-columns: minmax(0, 1fr) 150px 215px; }
+.cl-datos { grid-template-columns: minmax(0, 1fr) 180px; }
 @media (max-width: 860px) { .cl-datos { grid-template-columns: minmax(0, 1fr); } }
 .cm-grilla { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .cm-clientes { list-style: none; margin: 10px 0 0; padding: 0; max-height: 62vh; overflow-y: auto; }
@@ -1294,3 +1294,14 @@ app-dos-hojas {
   .cm-visor-cuerpo iframe { flex: none; height: 60vh; }
   .cm-cifras { width: auto; }
 }
+.cm-marca { display: flex; align-items: center; gap: 10px; }
+.cm-elegir { width: min(560px, calc(100% - 32px)); }
+.cm-elegir-caja { display: grid; gap: 16px; padding: 22px; }
+.cm-elegir-caja h2, .cm-elegir-caja p { margin: 0; }
+.cm-elegir-caja h2 { font-size: 1.25rem; font-weight: 800; }
+.cm-elegir-desde { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.cm-elegir-cab { display: flex; justify-content: space-between; gap: 12px; color: var(--color-suave); }
+.cm-elegir-meses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cm-elegir-meses .mf-btn { padding-inline: 4px; }
+.cm-elegir-caja footer { display: flex; justify-content: flex-end; gap: 10px; }
+@media (max-width: 520px) { .cm-elegir-meses { grid-template-columns: repeat(3, 1fr); } }

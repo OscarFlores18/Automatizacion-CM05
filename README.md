@@ -17,8 +17,8 @@ Hace falta Python 3.11 o superior, Node y Google Chrome.
 
 Abre la página en http://localhost:4230. El backend queda en el puerto 8030.
 
-1. En **Clientes**, cargá el nombre, el CUIT, el ejercicio y la credencial de ARCA.
-2. En **DDJJ de IVA**, elegí el cliente y el ejercicio, y tocá **Bajar de ARCA**.
+1. En **Clientes**, cargá el nombre, el CUIT y la credencial de ARCA.
+2. En **DDJJ de IVA**, elegí el cliente, tocá **Bajar de ARCA** e indicá desde qué mes. Vienen marcados los 12: se pueden sacar los que no hagan falta.
 3. Con **Ver** se abre la vista previa de cada mes. También se pueden guardar todas en un ZIP.
 
 El bot trabaja con Chrome oculto. Si ARCA pide un captcha o un código, se abre Chrome para que lo completes.
