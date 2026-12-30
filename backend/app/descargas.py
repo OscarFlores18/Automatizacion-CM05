@@ -40,6 +40,12 @@ def _anotar(texto: str) -> None:
         _estado["registro"].append({"hora": datetime.now().strftime("%H:%M:%S"), "texto": texto})
 
 
+def _diagnostico(texto: str) -> None:
+    almacen.DATOS.mkdir(parents=True, exist_ok=True)
+    with open(almacen.DATOS / "diagnostico.log", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now().isoformat(timespec='seconds')} {texto}\n")
+
+
 def _marcar(periodo: str, situacion: str) -> None:
     with _candado:
         _estado["meses"][periodo] = situacion
@@ -88,7 +94,7 @@ def _correr(cliente: dict, meses: list[str], cuenta: tuple[str, str], de_nuevo: 
         return not de_nuevo and bool(d.get("bajada")) and (d["presentada"], d["presentaciones"]) == (dato["presentada"], dato["presentaciones"])
 
     pedido = Pedido(cuit=cliente["cuit"], meses=meses, usuario=cuenta[0], clave=cuenta[1], guardar=guardar, falta=falta, ya_esta=ya_esta,
-                    marcar=_marcar, visible=visible, avisar=_anotar, cancelar=_cancelar)
+                    marcar=_marcar, visible=visible, avisar=_anotar, cancelar=_cancelar, anotar=_diagnostico)
     fin = "ok"
     try:
         correr(pedido, portal_iva.bajar)

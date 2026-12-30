@@ -47,6 +47,8 @@ class Pedido:
     marcar: Callable[[str, str], None] = field(default=lambda mes, estado: None, repr=False)
     visible: bool = False
     avisar: Callable[[str], None] = print
+    # Lo técnico, para corregir el bot: va a un archivo de esta PC y nunca a la página.
+    anotar: Callable[[str], None] = field(default=lambda texto: None, repr=False)
     cancelar: threading.Event = field(default_factory=threading.Event)
     problemas: list[str] = field(default_factory=list)
     # Ya se probó y la pantalla de ARCA no da un PDF: no se vuelve a probar en cada mes.

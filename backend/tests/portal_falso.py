@@ -29,7 +29,8 @@ function ver(){ quien.innerText='REPRESENTANDO A: EMPRESA CUIT '+g(cuit); const 
  else if(h==='#/declaraciones.anteriores') lista();
  else if(h.startsWith('#/formulario/')) form(+h.split('/')[2]);
  else m.innerHTML='<button onclick="location.hash=\'#/anteriores\'">Consultar</button>';}
-function lista(){ const n=5, f=D.filas.slice(hoja*n,hoja*n+n);
+function velo(){ if(D.velo&&!document.querySelector('.cargando')) document.body.insertAdjacentHTML('beforeend','<div class=cargando style="position:fixed;inset:0;background:#fff8"></div>') }
+function lista(){ velo(); const n=5, f=D.filas.slice(hoja*n,hoja*n+n);
  m.innerHTML='<table><tr><th>Tipo<th>Período<th>Form.<th>Sec.<th>Fecha<th></tr>'+f.map((x,i)=>`<tr><td>${x[0]}<td>${x[1]}<td>${x[2]}<td>${x[3]}<td>${x[4]}<td><button title="Descargar formulario" onclick="abrir(${hoja*n+i})">B</button></tr>`).join('')+
  `</table><ul><li class="${hoja?'':'disabled'}"><a href="javascript:void(0)" onclick="if(hoja){hoja--;lista()}">Anterior</a></li><li class="${(hoja+1)*n<D.filas.length?'':'disabled'}"><a href="javascript:void(0)" onclick="hoja++;lista()">Siguiente</a></li></ul>`;}
 function bajar(i){const a=document.createElement('a');a.href=URL.createObjectURL(bin(D.pdfs[i]));a.download='f2051.pdf';a.click()}
@@ -67,9 +68,9 @@ def presentadas() -> list[list[str]]:
 
 
 @contextmanager
-def navegador_falso(pedido, modo: str = "archivo", filas=None, cuit_pdf: str = CUIT):
+def navegador_falso(pedido, modo: str = "archivo", filas=None, cuit_pdf: str = CUIT, velo: bool = False):
     filas = filas or presentadas()
-    datos = {"cuit": CUIT, "otro": OTRO, "modo": modo, "filas": filas,
+    datos = {"cuit": CUIT, "otro": OTRO, "modo": modo, "velo": velo, "filas": filas,
              "pdfs": [base64.b64encode(formulario(cuit_pdf, f[1], f"Secuencia {f[3]}")).decode() for f in filas]}
     paginas = {"auth.afip.gob.ar": INGRESO, "portalcf.falso": PORTAL, "portaliva.falso": IVA.replace("__DATOS__", json.dumps(datos))}
     with sync_playwright() as p:

@@ -145,14 +145,14 @@ def _abrir_lista(page: Page, pedido: Pedido) -> Page:
     return hoja
 
 
-def _pasar(hoja: Page, texto: str) -> bool:
+def _pasar(hoja: Page, pedido: Pedido, texto: str) -> bool:
     """Pasa de hoja en la lista. False si no hay más o si no cambió nada."""
     botones = hoja.locator("a, button").filter(has_text=re.compile(rf"^\s*(?:{texto})\s*$", re.I))
     for i in range(botones.count()):
         b = botones.nth(i)
         if b.is_visible() and not b.evaluate("e => !!e.disabled || !!e.closest('.disabled, [aria-disabled=true]')"):
             antes = hoja.evaluate(_FILAS)
-            b.click()
+            _tocar(b, pedido)
             for _ in range(20):
                 hoja.wait_for_timeout(250)
                 ahora = hoja.evaluate(_FILAS)
@@ -170,7 +170,7 @@ def _leer_lista(hoja: Page, pedido: Pedido) -> list[list[str]]:
     for _ in range(MAX_HOJAS):
         pedido.seguir()
         filas += [f for f in hoja.evaluate(_FILAS) if es_presentacion(f)]
-        if not _pasar(hoja, _SIGUIENTE):
+        if not _pasar(hoja, pedido, _SIGUIENTE):
             return filas
     return filas
 
@@ -183,7 +183,7 @@ def _ubicar(hoja: Page, pedido: Pedido, fila: list[str]) -> Locator:
             filas = hoja.evaluate(_FILAS)
             if fila in filas:
                 return hoja.locator("tr").nth(filas.index(fila))
-            if not _pasar(hoja, sentido):
+            if not _pasar(hoja, pedido, sentido):
                 break
     raise FalloBot("ARCA dejó de mostrar esa declaración en la lista. Probá de nuevo.")
 
@@ -245,6 +245,31 @@ class _Oido:
         return None
 
 
+# Qué hay arriba del botón y qué botones tiene el renglón: sirve para saber qué cambió ARCA si vuelve a fallar.
+_QUE_LO_TAPA = r"""(b) => {
+  const c = b.getBoundingClientRect(), e = document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2);
+  const ver = (x) => x ? `<${x.tagName.toLowerCase()} id="${x.id}" class="${x.getAttribute('class') || ''}">` : 'nada';
+  const velos = []; for (let x = b; x; x = x.parentElement) if (getComputedStyle(x).opacity < 1) velos.push(ver(x));
+  return `arriba: ${b.contains(e) ? 'el botón' : ver(e)}; transparentes: ${velos.join(' ') || 'ninguno'}; apagado: ${!!b.disabled}; ` +
+    `botones: ${[...(b.closest('tr') || b).querySelectorAll('button')].map((x) => x.title || x.innerText.trim()).join(' | ')}`;
+}"""
+ESPERA_CLIC_MS = 10000
+
+
+def _tocar(boton: Locator, pedido: Pedido) -> None:
+    """Portal IVA a veces deja un velo de «cargando» sobre la lista, y con él un clic común no llega nunca al botón."""
+    try:
+        boton.click(timeout=ESPERA_CLIC_MS)
+        return
+    except Error as e:
+        if ventana_cerrada(e):
+            raise
+        pedido.seguir()
+        pedido.anotar(f"El clic no llegó. {boton.evaluate(_QUE_LO_TAPA)}\n{str(e)[:1500]}")
+    # Solo se usa con «Descargar formulario» y para pasar de hoja: se lo acciona directo, sin pasar por lo que tenga arriba.
+    boton.dispatch_event("click")
+
+
 def _comprobar_pantalla(hoja: Page, pedido: Pedido, periodo: str) -> None:
     texto = hoja.evaluate("() => document.body.innerText")
     if not _menciona(texto, periodo) or _representando(hoja) != pedido.cuit:
@@ -284,7 +309,7 @@ def _bajar_una(hoja: Page, pedido: Pedido, periodo: str, dato: dict) -> None:
     cifras: list[list[str]] = []
     copia = False
     with _Oido(hoja) as oido:
-        renglon.locator(_PRESENTADA).click()
+        _tocar(renglon.locator(_PRESENTADA), pedido)
         datos, limite = None, time.monotonic() + 60
         while time.monotonic() < limite:
             pedido.seguir()
@@ -317,6 +342,7 @@ def bajar(pedido: Pedido) -> None:
         filas = _leer_lista(hoja, pedido)
         if not filas:
             raise FalloBot("No se pudo leer la lista de declaraciones de Portal IVA: ARCA pudo haberla cambiado.")
+        seguidas = 0
         for periodo in pedido.meses:
             pedido.seguir()
             mes, dato = con_barra(periodo), elegir(filas, periodo)
@@ -333,6 +359,7 @@ def bajar(pedido: Pedido) -> None:
             try:
                 _volver(hoja, pedido)
                 _bajar_una(hoja, pedido, periodo, dato)
+                seguidas = 0
             except (Cancelado, PidePersona):
                 raise
             except Exception as e:
@@ -342,4 +369,8 @@ def bajar(pedido: Pedido) -> None:
                 pedido.fotografiar(hoja)
                 pedido.problemas.append(f"{mes}: {explicar(e, pedido.ultimo_paso)}")
                 pedido.marcar(periodo, "error")
+                pedido.anotar(f"{mes}: {type(e).__name__} en {hoja.url.split('?')[0]}\n{str(e)[:1500]}")
+                seguidas += 1
+                if seguidas == 3:
+                    raise FalloBot("Fallaron tres meses seguidos: se cortó para no insistir. Los demás quedaron sin bajar.") from e
                 pedido.avisar(f"{mes}: falló, se sigue con los demás")
