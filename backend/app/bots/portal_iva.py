@@ -1,8 +1,8 @@
 """Portal IVA: las declaraciones juradas mensuales presentadas, una por mes.
 
 Recorrido: Portal IVA → elegir la empresa → Consultar → Declaración Jurada de IVA → Consultar.
-Ahí está la lista de presentadas, con un botón para descargar el formulario en cada renglón. Según el caso, ARCA
-baja un archivo, abre otra pestaña o muestra el formulario en pantalla: se contemplan los tres.
+Ahí está la lista de presentadas. El formulario se abre en otro sitio (siapweb-f2051) y, al salir de él, Portal IVA
+arranca de nuevo representando al dueño de la clave: por eso en cada mes se vuelve a elegir la empresa.
 
 Solo consulta. Los únicos botones que se tocan son los de consultar, pasar de hoja y descargar.
 """
@@ -23,25 +23,18 @@ from .comun import Cancelado, FalloBot, Pedido, PidePersona, esperar_alguno, exp
 
 ESPERA_PDF_S = 20
 MAX_HOJAS = 40
-# Solo los meses más nuevos traen el nombre «Descargar formulario»; en los viejos el botón se reconoce por el ícono,
-# que es el mismo. Los que rectifican, presentan o pagan quedan afuera siempre.
-_ELEGIR_BOTON = r"""(fila) => {
+# Los botones del renglón que sirven, en el orden en que conviene probarlos. Los meses nuevos tienen «Descargar formulario»;
+# en los viejos ese lugar lo ocupa «Descargar acuse de recibo», así que primero se prueba el ojo, que muestra la declaración.
+# Los que rectifican, presentan o pagan quedan afuera siempre.
+_ELEGIR_BOTONES = r"""(fila) => {
   const datos = (b) => [b, ...b.querySelectorAll('*')].flatMap((e) => [...e.attributes].filter((a) => a.name !== 'style').map((a) => a.value)).join(' ') + ' ' + b.innerText;
-  const nombre = (b) => /descargar\s+(el\s+)?formulario/i.test(datos(b));
   const prohibido = (b) => /rectific|\bpresentar|\bpag(o|ar)|\bvep\b|elimin|borrar|anular|usd|dollar|money/i.test(datos(b));
-  const visible = (b) => !!b.getClientRects().length;
-  const icono = (b) => [...b.querySelectorAll('*')].map((e) => `${e.tagName}.${e.getAttribute('class') || ''}.${e.getAttribute('d') || e.getAttribute('href') || e.getAttribute('src') || ''}`).join('|');
-  const todos = [...fila.querySelectorAll('button, a')], sirven = todos.filter((b) => visible(b) && !prohibido(b));
-  const solo = (lista) => lista.length === 1 ? todos.indexOf(lista[0]) : -1;
-  const modelo = [...document.querySelectorAll('tr button, tr a')].find((b) => nombre(b) && !prohibido(b) && icono(b));
-  // El renglón con nombre puede estar en otra hoja de la lista: se recuerda el ícono.
-  const buscado = window.__cm05Icono = modelo ? icono(modelo) : window.__cm05Icono || '';
-  const pruebas = [['nombre', sirven.filter(nombre)], ['ícono', buscado ? sirven.filter((b) => icono(b) === buscado) : []],
-                   ['pdf', sirven.filter((b) => /pdf/i.test(datos(b)))]];
-  for (const [como, lista] of pruebas) if (solo(lista) >= 0) return { i: solo(lista), como, html: '' };
-  return { i: -1, como: '', html: fila.outerHTML.replace(/\s+/g, ' ').slice(0, 5000) + '\nMODELO ' + (modelo ? modelo.outerHTML : 'ninguno') };
+  const todos = [...fila.querySelectorAll('button, a')], sirven = todos.filter((b) => b.getClientRects().length && !prohibido(b));
+  const con = (que) => sirven.filter((b) => que.test(datos(b))).map((b) => todos.indexOf(b));
+  const formulario = con(/descargar\s+(el\s+)?formulario/i);
+  return { cuales: formulario.length ? formulario.slice(0, 1) : [...new Set([...con(/fa-eye\b/i), ...con(/pdf/i)])],
+           html: formulario.length ? '' : fila.outerHTML.replace(/\s+/g, ' ').slice(0, 5000) };
 }"""
-_TOTALES = ".panel-totals-item"
 _LISTA = re.compile(r"#/declaraciones\.anteriores")
 _FILAS = r"""() => [...document.querySelectorAll('tr')].map((f) => [...f.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()))"""
 _PARES = r"""() => [...document.querySelectorAll('.panel-totals-item')].map((e) => [...e.querySelectorAll('p')].map((p) => p.innerText.replace(/\s+/g, ' ').trim()))"""
@@ -93,16 +86,20 @@ def es_pdf(datos: bytes) -> bool:
     return datos[:1024].lstrip().startswith(b"%PDF-")
 
 
-def comprobar_pdf(datos: bytes, cuit: str, periodo: str) -> list[str]:
-    """Que el PDF sea de este cliente. El mes, si no se encuentra escrito, se avisa."""
+def texto_pdf(datos: bytes) -> str:
     try:
         documento = pypdfium2.PdfDocument(datos)
         try:
-            texto = " ".join(documento[i].get_textpage().get_text_range() for i in range(len(documento)))
+            return " ".join(documento[i].get_textpage().get_text_range() for i in range(len(documento)))
         finally:
             documento.close()
     except pypdfium2.PdfiumError:
         raise FalloBot("ARCA bajó un PDF dañado.") from None
+
+
+def comprobar_pdf(datos: bytes, cuit: str, periodo: str) -> list[str]:
+    """Que el PDF sea de este cliente. El mes, si no se encuentra escrito, se avisa."""
+    texto = texto_pdf(datos)
     if len(texto.strip()) < 50:
         return ["El PDF no trae texto: no se pudo comprobar solo que sea de este cliente y este mes."]
     if cuit not in re.sub(r"[-\s.]", "", texto):
@@ -140,6 +137,12 @@ def _representando(hoja: Page) -> str:
 def _abrir_lista(page: Page, pedido: Pedido) -> Page:
     pedido.paso("Abriendo Portal IVA")
     hoja = servicio(page, "Portal IVA")
+    _ir_a_la_lista(hoja, pedido)
+    return hoja
+
+
+def _ir_a_la_lista(hoja: Page, pedido: Pedido) -> None:
+    """Desde el inicio de Portal IVA: elige la empresa, si hace falta, y entra a las declaraciones presentadas."""
     cambiar, consultar = hoja.locator('a[href="#/changeRelation"]').first, _boton(hoja, "consultar")
     if esperar_alguno(hoja, pedido, consultar.first) is None:
         raise FalloBot("Portal IVA no terminó de abrir. Puede estar lento: probá de nuevo.")
@@ -166,7 +169,8 @@ def _abrir_lista(page: Page, pedido: Pedido) -> Page:
     if esperar_alguno(hoja, pedido, _primera(hoja)) is None:
         raise FalloBot("Portal IVA no mostró declaraciones de IVA presentadas.")
     hoja.wait_for_timeout(1000)
-    return hoja
+    if _representando(hoja) != pedido.cuit:
+        raise FalloBot("Portal IVA mostró las declaraciones de otra empresa: no se bajó nada.")
 
 
 def _pasar(hoja: Page, pedido: Pedido, texto: str) -> bool:
@@ -194,8 +198,6 @@ def _leer_lista(hoja: Page, pedido: Pedido) -> list[list[str]]:
     for _ in range(MAX_HOJAS):
         pedido.seguir()
         filas += [f for f in hoja.evaluate(_FILAS) if es_presentacion(f)]
-        if _primera(hoja).count():
-            _primera(hoja).evaluate(_ELEGIR_BOTON)  # Para que recuerde el ícono: acá no se toca nada.
         if not _pasar(hoja, pedido, _SIGUIENTE):
             return filas
     return filas
@@ -214,13 +216,24 @@ def _ubicar(hoja: Page, pedido: Pedido, fila: list[str]) -> Locator:
     raise FalloBot("ARCA dejó de mostrar esa declaración en la lista. Probá de nuevo.")
 
 
-def _volver(hoja: Page, pedido: Pedido) -> None:
-    if _LISTA.search(hoja.url) and _primera(hoja).is_visible():
-        return
-    hoja.go_back()
-    if esperar_alguno(hoja, pedido, _primera(hoja), segundos=20) is None or not _LISTA.search(hoja.url):
-        raise FalloBot("ARCA no volvió a la lista de declaraciones.")
-    hoja.wait_for_timeout(500)
+def _volver(page: Page, hoja: Page, pedido: Pedido, inicio: str) -> Page:
+    """Deja abierta la lista de la empresa del cliente y devuelve la pestaña donde quedó."""
+    if _LISTA.search(hoja.url) and _primera(hoja).is_visible() and _representando(hoja) == pedido.cuit:
+        return hoja
+    try:
+        hoja.goto(inicio, timeout=30000)
+        _ir_a_la_lista(hoja, pedido)
+        return hoja
+    except Cancelado:
+        raise
+    except Exception as e:
+        if ventana_cerrada(e):
+            raise
+        pedido.anotar(f"No se pudo volver a la lista desde el inicio: {type(e).__name__} {str(e)[:500]}")
+    # Si así no quiso, se abre el servicio de nuevo desde el portal, como la primera vez.
+    hoja.close()
+    page.bring_to_front()
+    return _abrir_lista(page, pedido)
 
 
 class _Oido:
@@ -228,6 +241,7 @@ class _Oido:
 
     def __init__(self, hoja: Page):
         self.hoja, self.archivos, self.pestanas = hoja, [], []
+        self.vistos: list[str] = []  # Lo que llegó y no era un PDF, para el diagnóstico.
 
     def __enter__(self) -> "_Oido":
         self.hoja.on("download", self._archivo)
@@ -256,6 +270,7 @@ class _Oido:
                 datos = f.read()
             if es_pdf(datos):
                 return datos
+            self.vistos.append(f"archivo «{d.suggested_filename}» que empieza con {datos[:20]!r}")
         for p in self.pestanas:
             if p.is_closed() or p.url in ("", "about:blank"):
                 continue
@@ -296,9 +311,21 @@ def _tocar(boton: Locator, pedido: Pedido) -> None:
     boton.dispatch_event("click")
 
 
+def _texto(hoja: Page) -> str:
+    try:
+        return hoja.evaluate("() => document.body ? document.body.innerText : ''")
+    except Error:  # Justo está cambiando de página.
+        return ""
+
+
+def _muestra(hoja: Page) -> bool:
+    """Se ve una declaración, y no la lista ni una pantalla de paso."""
+    return not hoja.is_closed() and not _LISTA.search(hoja.url) and bool(re.search(r"total del d[ée]bito fiscal", _texto(hoja), re.I))
+
+
 def _comprobar_pantalla(hoja: Page, pedido: Pedido, periodo: str) -> None:
-    texto = hoja.evaluate("() => document.body.innerText")
-    if not _menciona(texto, periodo) or _representando(hoja) != pedido.cuit:
+    texto = _texto(hoja)
+    if not _menciona(texto, periodo) or pedido.cuit not in re.sub(r"[-\s.]", "", texto) or _representando(hoja) not in ("", pedido.cuit):
         raise FalloBot("ARCA abrió otra declaración: no se guardó.")
 
 
@@ -322,49 +349,76 @@ def _pdf_de_la_pantalla(hoja: Page, pedido: Pedido) -> bytes | None:
     return None
 
 
+_HOJA = {"format": "A4", "print_background": True, "margin": {k: "10mm" for k in ("top", "bottom", "left", "right")}}
+
+
+def _imprimir(hoja: Page, pedido: Pedido, periodo: str, cifras: list[list[str]]) -> tuple[bytes, bool]:
+    """El formulario como lo imprime ARCA. Si así sale incompleto, una copia de la pantalla (y lo dice)."""
+    impreso = hoja.pdf(scale=0.8, **_HOJA)
+    texto = re.sub(r"\s", "", texto_pdf(impreso))
+    if pedido.cuit in re.sub(r"[-.]", "", texto) and _menciona(texto_pdf(impreso), periodo) and cifras \
+            and all(re.sub(r"\s", "", importe) in texto for _, importe in cifras):
+        return impreso, False
+    return _copiar_pantalla(hoja), True
+
+
 def _copiar_pantalla(hoja: Page) -> bytes:
     hoja.emulate_media(media="screen")
     try:
-        return hoja.pdf(format="A4", scale=0.6, print_background=True, margin={k: "10mm" for k in ("top", "bottom", "left", "right")})
+        return hoja.pdf(scale=0.6, **_HOJA)
     finally:
         hoja.emulate_media(media="null")
 
 
-def _bajar_una(hoja: Page, pedido: Pedido, periodo: str, dato: dict) -> None:
-    renglon = _ubicar(hoja, pedido, dato["fila"])
-    elegido = renglon.evaluate(_ELEGIR_BOTON)
-    if elegido["i"] < 0:
-        pedido.anotar(f"{periodo}: no se reconoció el botón del formulario\n{elegido['html']}")
-        raise FalloBot("No se reconoció el botón para descargar el formulario: no se tocó nada. Quedó anotado para corregirlo.")
-    boton = renglon.locator("button, a").nth(elegido["i"])
-    cifras: list[list[str]] = []
-    copia = False
+ESPERA_FORMULARIO_S = 30
+
+
+def _probar(hoja: Page, pedido: Pedido, periodo: str, boton: Locator) -> tuple[bytes, bool, list] | None:
+    """Toca un botón y guarda lo que dé: un archivo, otra pestaña o el formulario en pantalla. None si no dio nada."""
+    que = boton.evaluate("b => b.outerHTML")
     with _Oido(hoja) as oido:
         _tocar(boton, pedido)
-        datos, limite = None, time.monotonic() + 60
+        limite = time.monotonic() + ESPERA_FORMULARIO_S
         while time.monotonic() < limite:
             pedido.seguir()
             hoja.wait_for_timeout(500)
-            if (datos := oido.pdf()) or hoja.locator(_TOTALES).first.is_visible():
-                break
-        else:
-            pedido.anotar(f"{periodo}: no pasó nada tras el clic (reconocido por {elegido['como']}): {boton.evaluate('b => b.outerHTML') if boton.count() else 'el renglón ya no está'}; {hoja.url.split('?')[0]}")
-            raise FalloBot("ARCA no terminó de mostrar la declaración.")
-    if hoja.locator(_TOTALES).first.is_visible():
-        hoja.wait_for_timeout(1500)
-        _comprobar_pantalla(hoja, pedido, periodo)
-        cifras = [p for p in hoja.evaluate(_PARES) if len(p) == 2 and p[0] and re.search(r"\d", p[1])]
-        if not datos and not pedido.sin_pdf:
-            datos = _pdf_de_la_pantalla(hoja, pedido)
-            pedido.sin_pdf = datos is None
-        if not datos:
-            if not hoja.locator(_TOTALES).first.is_visible():
-                raise FalloBot("ARCA cerró la declaración antes de poder guardarla. Probá de nuevo.")
-            _comprobar_pantalla(hoja, pedido, periodo)
-            datos, copia = _copiar_pantalla(hoja), True
-    avisos = dato["avisos"] + ([] if copia else comprobar_pdf(datos, pedido.cuit, periodo))
-    pedido.guardar(periodo, datos, {"presentada": dato["presentada"], "formulario": dato["formulario"], "presentaciones": dato["presentaciones"],
-                                    "copia": copia, "avisos": avisos, "cifras": cifras})
+            if datos := oido.pdf():
+                return datos, False, []
+            vista = next((h for h in (hoja, *oido.pestanas) if _muestra(h)), None)
+            if not vista:
+                continue
+            vista.wait_for_timeout(1500)
+            _comprobar_pantalla(vista, pedido, periodo)
+            cifras = [p for p in vista.evaluate(_PARES) if len(p) == 2 and p[0] and re.search(r"\d", p[1])]
+            if not pedido.sin_pdf:
+                if datos := _pdf_de_la_pantalla(vista, pedido):
+                    return datos, False, cifras
+                pedido.sin_pdf = True
+                if not _muestra(vista):
+                    raise FalloBot("ARCA cerró la declaración antes de poder guardarla. Probá de nuevo.")
+                _comprobar_pantalla(vista, pedido, periodo)
+            return *_imprimir(vista, pedido, periodo, cifras), cifras
+        pestanas = [p.url.split("?")[0] for p in oido.pestanas if not p.is_closed()]
+        pedido.anotar(f"{periodo}: este botón no dio la declaración: {que}\n  quedó en {hoja.url.split('?')[0]}; pestañas {pestanas}; llegó {oido.vistos}")
+    return None
+
+
+def _bajar_una(page: Page, hoja: Page, pedido: Pedido, periodo: str, dato: dict, inicio: str) -> Page:
+    elegidos = _ubicar(hoja, pedido, dato["fila"]).evaluate(_ELEGIR_BOTONES)
+    if elegidos["html"]:
+        pedido.anotar(f"{periodo}: el renglón no tiene «Descargar formulario»\n{elegidos['html']}")
+    if not elegidos["cuales"]:
+        raise FalloBot("No se reconoció el botón para descargar el formulario: no se tocó nada. Quedó anotado para corregirlo.")
+    for i in elegidos["cuales"]:
+        hoja = _volver(page, hoja, pedido, inicio)
+        dio = _probar(hoja, pedido, periodo, _ubicar(hoja, pedido, dato["fila"]).locator("button, a").nth(i))
+        if dio:
+            datos, copia, cifras = dio
+            avisos = dato["avisos"] + ([] if copia else comprobar_pdf(datos, pedido.cuit, periodo))
+            pedido.guardar(periodo, datos, {"presentada": dato["presentada"], "formulario": dato["formulario"],
+                                            "presentaciones": dato["presentaciones"], "copia": copia, "avisos": avisos, "cifras": cifras})
+            return hoja
+    raise FalloBot("ARCA no mostró la declaración con ninguno de sus botones. Quedó anotado para corregirlo.")
 
 
 def bajar(pedido: Pedido) -> None:
@@ -374,8 +428,9 @@ def bajar(pedido: Pedido) -> None:
         filas = _leer_lista(hoja, pedido)
         if not filas:
             raise FalloBot("No se pudo leer la lista de declaraciones de Portal IVA: ARCA pudo haberla cambiado.")
-        seguidas = 0
-        for periodo in pedido.meses:
+        inicio, seguidas = hoja.url.split("#")[0] + "#/init", 0
+        # De la más nueva a la más vieja: las viejas son las que ARCA muestra distinto.
+        for periodo in sorted(pedido.meses, reverse=True):
             pedido.seguir()
             mes, dato = con_barra(periodo), elegir(filas, periodo)
             if not dato:
@@ -389,8 +444,8 @@ def bajar(pedido: Pedido) -> None:
             pedido.marcar(periodo, "procesando")
             pedido.paso(f"Bajando la declaración de {mes}")
             try:
-                _volver(hoja, pedido)
-                _bajar_una(hoja, pedido, periodo, dato)
+                hoja = _volver(page, hoja, pedido, inicio)
+                hoja = _bajar_una(page, hoja, pedido, periodo, dato, inicio)
                 seguidas = 0
             except (Cancelado, PidePersona):
                 raise

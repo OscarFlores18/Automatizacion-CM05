@@ -1,7 +1,8 @@
 """Un ARCA de mentira: el ingreso, el buscador y Portal IVA, con la forma que tienen los de verdad.
 
 Los datos son inventados. `modo` dice qué hace «Descargar formulario»:
-archivo (baja el PDF), pestana (lo abre en otra), pantalla (muestra el formulario) o pantalla_pdf (además tiene botón de PDF).
+archivo (baja el PDF), pestana (lo abre en otra), impresion (muestra el formulario), pantalla (lo muestra, pero al imprimir
+sale incompleto) o pantalla_pdf (además tiene botón de PDF).
 """
 
 from __future__ import annotations
@@ -27,22 +28,26 @@ function ver(){ quien.innerText='REPRESENTANDO A: EMPRESA CUIT '+g(cuit); const 
  if(h==='#/changeRelation') m.innerHTML=[D.otro,D.cuit].map(c=>`<a class=panel href="#/" onclick="cuit='${c}'">Empresa ${g(c)}</a>`).join('<br>');
  else if(h==='#/anteriores') m.innerHTML='Libro IVA <button>Consultar</button> Declaracion <button onclick="location.hash=\'#/declaraciones.anteriores\'">Consultar</button>';
  else if(h==='#/declaraciones.anteriores') lista();
- else if(h.startsWith('#/formulario/')) form(+h.split('/')[2]);
  else m.innerHTML='<button onclick="location.hash=\'#/anteriores\'">Consultar</button>';}
 const PELIGRO="m.innerHTML='SE TOCO UN BOTON PROHIBIDO'";
-// Como en ARCA: los meses viejos tienen los mismos botones, pero sin el nombre.
-function botones(x,i){ const viejo=x[1].endsWith('2025'), b=(ico,t,f)=>`<button ${viejo?'':`title="${t}"`} onclick="${f}"><i class="fa fa-${ico}"></i>.</button>`;
- return b('file','Acuse de recibo',PELIGRO)+b('eye','Ver',PELIGRO)+b(D.icono,'Descargar formulario',`abrir(${i})`)+b('usd','Generar VEP',PELIGRO)+`<button onclick="${PELIGRO}">Rectificar</button>`;}
+// Como en ARCA: hasta mitad de 2025 no está «Descargar formulario»; en su lugar hay un acuse.
+function botones(x,i){ const viejo=x[1].endsWith('2025')&&+x[1].slice(0,2)<=D.viejoHasta, b=(ico,t,f)=>`<button title="${t}" onclick="${f}"><i class="fa fa-${ico}"></i></button>`;
+ return b('file','Descargar libro',PELIGRO)+b(D.ojo,'Ver',viejo&&D.ojoAnda?`abrir(${i})`:viejo?'':PELIGRO)+(viejo?b('file-pdf-o','Descargar acuse de recibo',D.ojoAnda?PELIGRO:`bajar(${i})`):b('file-pdf-o','Descargar formulario',`abrir(${i})`))+b('usd','Generar VEP',PELIGRO)+`<button onclick="${PELIGRO}">Rectificar</button>`;}
 function velo(){ if(D.velo&&!document.querySelector('.cargando')) document.body.insertAdjacentHTML('beforeend','<div class=cargando style="position:fixed;inset:0;background:#fff8"></div>') }
 function lista(){ velo(); const n=5, f=D.filas.slice(hoja*n,hoja*n+n);
  m.innerHTML='<table><tr><th>Tipo<th>Período<th>Form.<th>Sec.<th>Fecha<th></tr>'+f.map((x,i)=>`<tr><td>${x[0]}<td>${x[1]}<td>${x[2]}<td>${x[3]}<td>${x[4]}<td>${botones(x,hoja*n+i)}</tr>`).join('')+
  `</table><ul><li class="${hoja?'':'disabled'}"><a href="javascript:void(0)" onclick="if(hoja){hoja--;lista()}">Anterior</a></li><li class="${(hoja+1)*n<D.filas.length?'':'disabled'}"><a href="javascript:void(0)" onclick="hoja++;lista()">Siguiente</a></li></ul>`;}
 function bajar(i){const a=document.createElement('a');a.href=URL.createObjectURL(bin(D.pdfs[i]));a.download='f2051.pdf';a.click()}
-function abrir(i){ if(D.modo==='archivo') bajar(i); else if(D.modo==='pestana') window.open(URL.createObjectURL(bin(D.pdfs[i]))); else location.hash='#/formulario/'+i;}
-function form(i){ const x=D.filas[i], [mm,aa]=x[1].split('/');
- m.innerHTML=`<h2>F. ${x[2]} Declaracion Jurada de IVA</h2><p>Período ${aa}${mm}</p>`+[['Total del Débito Fiscal','$ '+(1000+i)+'.000,50'],['Total del Crédito Fiscal','$ 700.000,00']].map(p=>`<div class=panel-totals-item><p>${p[0]}</p><p>${p[1]}</p></div>`).join('')+
- '<button onclick="document.title=\'PRESENTADA\'">Presentar</button>'+(D.modo==='pantalla_pdf'?`<button onclick="bajar(${i})">Descargar PDF</button>`:'');}
+function abrir(i){ if(D.modo==='archivo') bajar(i); else if(D.modo==='pestana') window.open(URL.createObjectURL(bin(D.pdfs[i]))); else location='https://f2051.falso/#'+i;}
 addEventListener('hashchange',ver); ver();</script>"""
+
+
+# El formulario está en otro sitio. Volver a Portal IVA lo carga de nuevo, con el dueño de la clave.
+F2051 = r"""<body style="font-family:Arial"><style>@media print{.no{display:none}}</style><p class=no>REPRESENTANDO A: EMPRESA [CUIT __GUIONES__]</p><main id=m></main><script>
+const D=__DATOS__, i=+location.hash.slice(1), x=D.filas[i], [mm,aa]=x[1].split('/');
+function bajar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(D.pdfs[i]),c=>c.charCodeAt(0))],{type:'application/pdf'}));a.download='f2051.pdf';a.click()}
+m.innerHTML=`<h2>F.2051 Declaracion Jurada</h2><p>CUIT __GUIONES__</p><p>Período ${aa}${mm}</p>`+[['Total del débito fiscal del período','$ 1.00'+i+'.000,50'],['Total del crédito fiscal del período','$ 700.000,00']].map(p=>`<div class="panel-totals-item ${D.modo==='pantalla'?'no':''}"><p>${p[0]}</p><p>${p[1]}</p></div>`).join('')+
+ '<button class=no onclick="history.back()">Volver</button>'+(D.modo==='pantalla_pdf'?'<button onclick="bajar()">Descargar PDF</button>':'');</script>"""
 
 
 def pdf_de_prueba(texto: str) -> bytes:
@@ -72,11 +77,12 @@ def presentadas() -> list[list[str]]:
 
 
 @contextmanager
-def navegador_falso(pedido, modo: str = "archivo", filas=None, cuit_pdf: str = CUIT, velo: bool = False, icono: str = "file-pdf-o"):
+def navegador_falso(pedido, modo: str = "archivo", filas=None, cuit_pdf: str = CUIT, velo: bool = False, ojo: str = "eye", ojo_anda: bool = True, viejo_hasta: int = 9):
     filas = filas or presentadas()
-    datos = {"cuit": CUIT, "otro": OTRO, "modo": modo, "velo": velo, "icono": icono, "filas": filas,
+    datos = {"cuit": CUIT, "otro": OTRO, "modo": modo, "velo": velo, "ojo": ojo, "ojoAnda": ojo_anda, "viejoHasta": viejo_hasta, "filas": filas,
              "pdfs": [base64.b64encode(formulario(cuit_pdf, f[1], f"Secuencia {f[3]}")).decode() for f in filas]}
-    paginas = {"auth.afip.gob.ar": INGRESO, "portalcf.falso": PORTAL, "portaliva.falso": IVA.replace("__DATOS__", json.dumps(datos))}
+    paginas = {"auth.afip.gob.ar": INGRESO, "portalcf.falso": PORTAL, "portaliva.falso": IVA.replace("__DATOS__", json.dumps(datos)),
+               "f2051.falso": F2051.replace("__DATOS__", json.dumps(datos)).replace("__GUIONES__", f"{CUIT[:2]}-{CUIT[2:10]}-{CUIT[10:]}")}
     with sync_playwright() as p:
         chrome = p.chromium.launch(headless=not pedido.visible, channel="chrome")
         contexto = chrome.new_context(viewport={"width": 1400, "height": 900})
