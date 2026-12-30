@@ -29,7 +29,7 @@ def test_baja_el_archivo_en_las_dos_hojas_de_la_lista(monkeypatch):
 
 @pytest.mark.parametrize("modo, copia", [("pestana", False), ("pantalla_pdf", False), ("pantalla", True)])
 def test_las_otras_formas_de_mostrar_el_formulario(monkeypatch, modo, copia):
-    r = correr(monkeypatch, ["2025-08", "2026-04"], modo=modo)
+    r = correr(monkeypatch, ["2025-08", "2026-04"], modo=modo, icono="file-pdf-o" if copia else "otro")
     assert not r["pedido"].problemas
     assert list(r["bajadas"]) == ["2025-08", "2026-04"]
     for pdf, d in r["bajadas"].values():
@@ -48,7 +48,14 @@ def test_un_velo_de_cargando_arriba_de_la_lista_no_lo_frena(monkeypatch):
     notas = []
     r = correr(monkeypatch, ["2025-12", "2026-01"], velo=True, anotar=notas.append)
     assert not r["pedido"].problemas and list(r["bajadas"]) == ["2025-12", "2026-01"]
-    assert 'class="cargando"' in notas[0] and any("botones: Descargar formulario" in n for n in notas)
+    assert 'class="cargando"' in notas[0] and any("Rectificar" in n for n in notas)
+
+
+def test_si_no_reconoce_el_boton_no_toca_nada_y_lo_anota(monkeypatch):
+    notas = []
+    # Solo hay meses viejos, sin nombre en los botones ni un ícono conocido.
+    r = correr(monkeypatch, ["2025-10"], icono="rara", filas=[["DJ", "10/2025", "2051", "0", "14/11/2025"]], anotar=notas.append)
+    assert "no se tocó nada" in r["pedido"].problemas[0] and "fa-rara" in notas[0]
 
 
 def test_corta_despues_de_tres_fallas_seguidas(monkeypatch):

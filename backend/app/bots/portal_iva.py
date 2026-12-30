@@ -1,7 +1,7 @@
 """Portal IVA: las declaraciones juradas mensuales presentadas, una por mes.
 
 Recorrido: Portal IVA → elegir la empresa → Consultar → Declaración Jurada de IVA → Consultar.
-Ahí está la lista de presentadas, con «Descargar formulario» en cada renglón. Según el caso, ARCA
+Ahí está la lista de presentadas, con un botón para descargar el formulario en cada renglón. Según el caso, ARCA
 baja un archivo, abre otra pestaña o muestra el formulario en pantalla: se contemplan los tres.
 
 Solo consulta. Los únicos botones que se tocan son los de consultar, pasar de hoja y descargar.
@@ -23,7 +23,24 @@ from .comun import Cancelado, FalloBot, Pedido, PidePersona, esperar_alguno, exp
 
 ESPERA_PDF_S = 20
 MAX_HOJAS = 40
-_PRESENTADA = 'button[title="Descargar formulario"]'
+# Solo los meses más nuevos traen el nombre «Descargar formulario»; en los viejos el botón se reconoce por el ícono,
+# que es el mismo. Los que rectifican, presentan o pagan quedan afuera siempre.
+_ELEGIR_BOTON = r"""(fila) => {
+  const datos = (b) => [b, ...b.querySelectorAll('*')].flatMap((e) => [...e.attributes].filter((a) => a.name !== 'style').map((a) => a.value)).join(' ') + ' ' + b.innerText;
+  const nombre = (b) => /descargar\s+(el\s+)?formulario/i.test(datos(b));
+  const prohibido = (b) => /rectific|\bpresentar|\bpag(o|ar)|\bvep\b|elimin|borrar|anular|usd|dollar|money/i.test(datos(b));
+  const visible = (b) => !!b.getClientRects().length;
+  const icono = (b) => [...b.querySelectorAll('*')].map((e) => `${e.tagName}.${e.getAttribute('class') || ''}.${e.getAttribute('d') || e.getAttribute('href') || e.getAttribute('src') || ''}`).join('|');
+  const todos = [...fila.querySelectorAll('button, a')], sirven = todos.filter((b) => visible(b) && !prohibido(b));
+  const solo = (lista) => lista.length === 1 ? todos.indexOf(lista[0]) : -1;
+  const modelo = [...document.querySelectorAll('tr button, tr a')].find((b) => nombre(b) && !prohibido(b) && icono(b));
+  // El renglón con nombre puede estar en otra hoja de la lista: se recuerda el ícono.
+  const buscado = window.__cm05Icono = modelo ? icono(modelo) : window.__cm05Icono || '';
+  const pruebas = [['nombre', sirven.filter(nombre)], ['ícono', buscado ? sirven.filter((b) => icono(b) === buscado) : []],
+                   ['pdf', sirven.filter((b) => /pdf/i.test(datos(b)))]];
+  for (const [como, lista] of pruebas) if (solo(lista) >= 0) return { i: solo(lista), como, html: '' };
+  return { i: -1, como: '', html: fila.outerHTML.replace(/\s+/g, ' ').slice(0, 5000) + '\nMODELO ' + (modelo ? modelo.outerHTML : 'ninguno') };
+}"""
 _TOTALES = ".panel-totals-item"
 _LISTA = re.compile(r"#/declaraciones\.anteriores")
 _FILAS = r"""() => [...document.querySelectorAll('tr')].map((f) => [...f.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()))"""
@@ -90,6 +107,8 @@ def comprobar_pdf(datos: bytes, cuit: str, periodo: str) -> list[str]:
         return ["El PDF no trae texto: no se pudo comprobar solo que sea de este cliente y este mes."]
     if cuit not in re.sub(r"[-\s.]", "", texto):
         raise FalloBot("El PDF que bajó ARCA no tiene el CUIT del cliente: no se guardó.")
+    if re.search(r"acuse\s+de\s+(recibo|presentaci)", texto, re.I):
+        return ["Parece ser el acuse de presentación y no el formulario: revisalo."]
     if not _menciona(texto, periodo):
         return ["No se encontró el mes escrito en el PDF: fijate que sea el correcto."]
     return []
@@ -101,6 +120,11 @@ def _menciona(texto: str, periodo: str) -> bool:
 
 
 # --- La página ---------------------------------------------------------------------------
+
+
+def _primera(hoja: Page) -> Locator:
+    """El primer renglón de la lista: cuando se ve, la lista ya cargó."""
+    return hoja.locator("tr").filter(has_text=re.compile(r"(0[1-9]|1[0-2])/\d{4}")).filter(has=hoja.locator("button, a")).first
 
 
 def _boton(hoja: Page, texto: str) -> Locator:
@@ -139,7 +163,7 @@ def _abrir_lista(page: Page, pedido: Pedido) -> Page:
     consultar.nth(1).wait_for(timeout=30000)
     consultar.nth(1).click()
     hoja.wait_for_url(_LISTA, timeout=30000)
-    if esperar_alguno(hoja, pedido, hoja.locator(_PRESENTADA).first) is None:
+    if esperar_alguno(hoja, pedido, _primera(hoja)) is None:
         raise FalloBot("Portal IVA no mostró declaraciones de IVA presentadas.")
     hoja.wait_for_timeout(1000)
     return hoja
@@ -170,6 +194,8 @@ def _leer_lista(hoja: Page, pedido: Pedido) -> list[list[str]]:
     for _ in range(MAX_HOJAS):
         pedido.seguir()
         filas += [f for f in hoja.evaluate(_FILAS) if es_presentacion(f)]
+        if _primera(hoja).count():
+            _primera(hoja).evaluate(_ELEGIR_BOTON)  # Para que recuerde el ícono: acá no se toca nada.
         if not _pasar(hoja, pedido, _SIGUIENTE):
             return filas
     return filas
@@ -189,10 +215,10 @@ def _ubicar(hoja: Page, pedido: Pedido, fila: list[str]) -> Locator:
 
 
 def _volver(hoja: Page, pedido: Pedido) -> None:
-    if _LISTA.search(hoja.url) and hoja.locator(_PRESENTADA).first.is_visible():
+    if _LISTA.search(hoja.url) and _primera(hoja).is_visible():
         return
     hoja.go_back()
-    if esperar_alguno(hoja, pedido, hoja.locator(_PRESENTADA).first, segundos=20) is None or not _LISTA.search(hoja.url):
+    if esperar_alguno(hoja, pedido, _primera(hoja), segundos=20) is None or not _LISTA.search(hoja.url):
         raise FalloBot("ARCA no volvió a la lista de declaraciones.")
     hoja.wait_for_timeout(500)
 
@@ -266,7 +292,7 @@ def _tocar(boton: Locator, pedido: Pedido) -> None:
             raise
         pedido.seguir()
         pedido.anotar(f"El clic no llegó. {boton.evaluate(_QUE_LO_TAPA)}\n{str(e)[:1500]}")
-    # Solo se usa con «Descargar formulario» y para pasar de hoja: se lo acciona directo, sin pasar por lo que tenga arriba.
+    # Solo se usa con el botón del formulario y para pasar de hoja: se lo acciona directo, sin pasar por lo que tenga arriba.
     boton.dispatch_event("click")
 
 
@@ -306,10 +332,15 @@ def _copiar_pantalla(hoja: Page) -> bytes:
 
 def _bajar_una(hoja: Page, pedido: Pedido, periodo: str, dato: dict) -> None:
     renglon = _ubicar(hoja, pedido, dato["fila"])
+    elegido = renglon.evaluate(_ELEGIR_BOTON)
+    if elegido["i"] < 0:
+        pedido.anotar(f"{periodo}: no se reconoció el botón del formulario\n{elegido['html']}")
+        raise FalloBot("No se reconoció el botón para descargar el formulario: no se tocó nada. Quedó anotado para corregirlo.")
+    boton = renglon.locator("button, a").nth(elegido["i"])
     cifras: list[list[str]] = []
     copia = False
     with _Oido(hoja) as oido:
-        _tocar(renglon.locator(_PRESENTADA), pedido)
+        _tocar(boton, pedido)
         datos, limite = None, time.monotonic() + 60
         while time.monotonic() < limite:
             pedido.seguir()
@@ -317,6 +348,7 @@ def _bajar_una(hoja: Page, pedido: Pedido, periodo: str, dato: dict) -> None:
             if (datos := oido.pdf()) or hoja.locator(_TOTALES).first.is_visible():
                 break
         else:
+            pedido.anotar(f"{periodo}: no pasó nada tras el clic (reconocido por {elegido['como']}): {boton.evaluate('b => b.outerHTML') if boton.count() else 'el renglón ya no está'}; {hoja.url.split('?')[0]}")
             raise FalloBot("ARCA no terminó de mostrar la declaración.")
     if hoja.locator(_TOTALES).first.is_visible():
         hoja.wait_for_timeout(1500)
